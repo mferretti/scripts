@@ -1,0 +1,168 @@
+#!/bin/bash
+
+# Script to convert Markdown files to PDF using pandoc
+# Usage: ./md2pdf.sh <input.md> [-w] [-o output.pdf] [-e engine]
+
+show_usage() {
+    echo "Usage: $0 <input.md> [-w] [-o output.pdf] [-e engine]"
+    echo ""
+    echo "Options:"
+    echo "  -w              Allow overwriting existing output file"
+    echo "  -o <filename>   Specify custom output filename"
+    echo "  -e <engine>     Specify PDF engine (default: pdflatex)"
+    echo "                  Use '-e help' to see available engines"
+    echo ""
+    echo "Example:"
+    echo "  $0 document.md"
+    echo "  $0 document.md -w"
+    echo "  $0 document.md -o output.pdf"
+    echo "  $0 document.md -o /path/to/output.pdf -w"
+    echo "  $0 document.md -e xelatex"
+    echo "  $0 document.md -e help"
+    exit 1
+}
+
+show_engines() {
+    echo "Available PDF Engines:"
+    echo ""
+    echo "1. pdflatex (default)"
+    echo "   - Most compatible, widely available"
+    echo "   - Best for: Standard documents with math"
+    echo "   - Pros: Reliable, handles LaTeX math perfectly"
+    echo "   - Cons: Slower, larger file sizes"
+    echo ""
+    echo "2. xelatex"
+    echo "   - Better Unicode support"
+    echo "   - Best for: Non-Latin scripts (Arabic, Chinese, etc.), custom fonts"
+    echo "   - Pros: Modern font handling, excellent international text support"
+    echo "   - Cons: Slightly slower than pdflatex"
+    echo ""
+    echo "3. lualatex"
+    echo "   - Most modern LaTeX engine"
+    echo "   - Best for: Complex typography, advanced features"
+    echo "   - Pros: Powerful scripting, good font support"
+    echo "   - Cons: Can be slower"
+    echo ""
+    echo "4. wkhtmltopdf"
+    echo "   - Uses WebKit (browser rendering)"
+    echo "   - Best for: HTML/CSS styling, web-like documents"
+    echo "   - Pros: Great for styled documents, faster"
+    echo "   - Cons: Math support depends on MathJax/KaTeX"
+    echo ""
+    echo "5. weasyprint"
+    echo "   - Pure Python, CSS-based"
+    echo "   - Best for: Web-style layouts"
+    echo "   - Pros: Good CSS support, no LaTeX needed"
+    echo "   - Cons: Limited math support"
+    echo ""
+    echo "6. typst"
+    echo "   - Modern alternative to LaTeX"
+    echo "   - Pros: Fast, simpler syntax"
+    echo "   - Cons: Still evolving, may need recent Pandoc version"
+    exit 0
+}
+
+# Check if input file is provided
+if [ $# -eq 0 ]; then
+    echo "Error: No input file provided"
+    show_usage
+fi
+
+# Parse arguments
+INPUT_FILE="$1"
+OVERWRITE=false
+CUSTOM_OUTPUT=""
+PDF_ENGINE="pdflatex"
+SUPPORTED_ENGINES=("pdflatex" "xelatex" "lualatex" "wkhtmltopdf" "weasyprint" "typst")
+shift
+
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -w)
+            OVERWRITE=true
+            shift
+            ;;
+        -o)
+            if [ -z "$2" ]; then
+                echo "Error: -o option requires a filename"
+                exit 1
+            fi
+            CUSTOM_OUTPUT="$2"
+            shift 2
+            ;;
+        -e)
+            if [ -z "$2" ]; then
+                echo "Error: -e option requires an engine name"
+                exit 1
+            fi
+            if [ "$2" = "help" ]; then
+                show_engines
+            fi
+            PDF_ENGINE="$2"
+            shift 2
+            ;;
+        *)
+            echo "Error: Unknown option $1"
+            show_usage
+            ;;
+    esac
+done
+
+# Check if input file exists
+if [ ! -f "$INPUT_FILE" ]; then
+    echo "Error: Input file '$INPUT_FILE' does not exist"
+    exit 1
+fi
+
+# Check if input file has .md extension
+if [[ ! "$INPUT_FILE" =~ \.md$ ]]; then
+    echo "Error: Input file must have .md extension"
+    exit 1
+fi
+
+# Validate PDF engine
+if [[ ! " ${SUPPORTED_ENGINES[@]} " =~ " ${PDF_ENGINE} " ]]; then
+    echo "Error: Unsupported PDF engine '$PDF_ENGINE'"
+    echo "Use '-e help' to see available engines"
+    exit 1
+fi
+
+# Determine output file
+if [ -n "$CUSTOM_OUTPUT" ]; then
+    # Custom output specified
+    if [[ "$CUSTOM_OUTPUT" == */* ]]; then
+        # Output contains a path
+        OUTPUT_DIR=$(dirname "$CUSTOM_OUTPUT")
+        if [ ! -d "$OUTPUT_DIR" ]; then
+            echo "Error: Output directory '$OUTPUT_DIR' does not exist"
+            exit 1
+        fi
+        OUTPUT_FILE="$CUSTOM_OUTPUT"
+    else
+        # No path, use input file's directory
+        INPUT_DIR=$(dirname "$INPUT_FILE")
+        OUTPUT_FILE="$INPUT_DIR/$CUSTOM_OUTPUT"
+    fi
+else
+    # Infer output filename from input
+    OUTPUT_FILE="${INPUT_FILE%.md}.pdf"
+fi
+
+# Check if output file exists (unless overwrite is enabled)
+if [ "$OVERWRITE" = false ] && [ -f "$OUTPUT_FILE" ]; then
+    echo "Error: Output file '$OUTPUT_FILE' already exists"
+    echo "Use -w option to overwrite"
+    exit 1
+fi
+
+# Convert markdown to PDF using pandoc
+echo "Converting '$INPUT_FILE' to '$OUTPUT_FILE' using $PDF_ENGINE..."
+pandoc "$INPUT_FILE" -o "$OUTPUT_FILE" --pdf-engine="$PDF_ENGINE"
+
+# Check if conversion was successful
+if [ $? -eq 0 ]; then
+    echo "Success! PDF created: $OUTPUT_FILE"
+else
+    echo "Error: Conversion failed"
+    exit 1
+fi

@@ -1,0 +1,55 @@
+#!/bin/bash
+# conky-smart-right.sh
+# Launch Conky always on the right edge of the rightmost monitor, with optional manual override for debugging
+
+# Kill only the real conky binary, not this script
+pgrep -x /usr/bin/conky > /dev/null && pkill -x -f /usr/bin/conky
+
+CONKY_CONF="$HOME/.config/conky/conky.conf"
+TMP_CONF="/tmp/conky_dynamic.conf"
+
+# Manual override for gap_x (uncomment to use)
+# MANUAL_GAP_X=3470  # Example: left edge of right monitor + 20px
+
+XRANDR_OUT=$(xrandr --query)
+MONS=$(echo "$XRANDR_OUT" | grep ' connected' | grep -oE '[0-9]+x[0-9]+\+[0-9]+\+[0-9]+')
+
+RIGHTMOST_X=0
+RIGHTMOST_WIDTH=0
+RIGHTMOST_GEOM=""
+
+for GEOM in $MONS; do
+  WIDTH=$(echo $GEOM | cut -d'x' -f1)
+  XOFF=$(echo $GEOM | cut -d'+' -f2)
+  RIGHT=$((XOFF + WIDTH))
+  if [ $RIGHT -gt $RIGHTMOST_X ]; then
+    RIGHTMOST_X=$RIGHT
+    RIGHTMOST_WIDTH=$WIDTH
+    RIGHTMOST_GEOM=$GEOM
+  fi
+done
+
+WIDTH=$(echo $RIGHTMOST_GEOM | cut -d'x' -f1)
+XOFF=$(echo $RIGHTMOST_GEOM | cut -d'+' -f2)
+
+CONKY_WIDTH=350
+RIGHT_MARGIN=20
+
+# Default calculation
+GAP_X=$((XOFF + WIDTH - CONKY_WIDTH - RIGHT_MARGIN))
+
+# Use manual override if set
+if [ ! -z "$MANUAL_GAP_X" ]; then
+  GAP_X=$MANUAL_GAP_X
+fi
+
+echo "Calculated gap_x: $GAP_X"
+
+awk -v gx="$GAP_X" '{
+  if ($0 ~ /gap_x[ ]*=/) {
+    sub(/gap_x[ ]*=.*/, "gap_x = " gx ",");
+  }
+  print $0;
+}' "$CONKY_CONF" > "$TMP_CONF"
+
+/usr/bin/conky -c "$TMP_CONF" &
